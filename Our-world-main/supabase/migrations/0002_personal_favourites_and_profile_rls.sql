@@ -30,6 +30,13 @@ create table if not exists public.record_favorites (
 create index if not exists record_favorites_user
 on public.record_favorites(user_id, created_at desc);
 
+-- Preserve any legacy shared favourite by assigning it to the memory's author.
+insert into public.record_favorites (record_id, user_id)
+select id, created_by
+from public.records
+where data @> '{"favorite": true}'::jsonb
+on conflict (record_id, user_id) do nothing;
+
 alter table public.record_favorites enable row level security;
 
 create policy "users read own record favourites"
