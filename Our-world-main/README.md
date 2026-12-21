@@ -24,7 +24,8 @@ Open the localhost address Vite prints. The app deliberately has no demo login a
 5. Open **SQL Editor** and run [supabase/migrations/0001_private_pair.sql](supabase/migrations/0001_private_pair.sql) once. It creates the space, member, profile, message, reaction, read receipt, and shared record tables; RLS policies; private storage; and a database trigger that refuses a third member.
 6. Still in **SQL Editor**, run [supabase/migrations/0002_personal_favourites_and_profile_rls.sql](supabase/migrations/0002_personal_favourites_and_profile_rls.sql). This tightens profile writes to each account's own row and creates account-specific memory favourites. Run migrations in numeric order before using the updated app.
 7. Run [supabase/migrations/0003_harden_upsert_rls_checks.sql](supabase/migrations/0003_harden_upsert_rls_checks.sql). This keeps receipt and daily-answer upserts inside the signed-in member's own relationship space and restricts the daily-answer reveal helper to space members.
-8. In **Authentication → Users**, copy the two invited users' UUIDs. In SQL Editor, create your shared space and add those two members. Replace the sample values with your own:
+8. Run [supabase/migrations/0004_require_membership_for_daily_answer_reads.sql](supabase/migrations/0004_require_membership_for_daily_answer_reads.sql). This ensures a user must still be a current member of the relationship space to read even their own private daily answer.
+9. In **Authentication → Users**, copy the two invited users' UUIDs. In SQL Editor, create your shared space and add those two members. Replace the sample values with your own:
 
 ```sql
 insert into public.spaces (name, start_date)
@@ -43,8 +44,8 @@ values
 
 The database rejects a third member for that space. RLS checks membership on every database and storage operation. A signed-in account without a membership row sees no relationship content. Do not share your Supabase dashboard/admin credentials.
 
-9. Confirm the `couple-private` storage bucket is **private** (the migration creates it that way). Keep public Realtime access disabled; the client uses private channels and membership policies. The migration adds the content tables to the `supabase_realtime` publication.
-10. Start the app, sign into your invited account, edit your profile name, and check chat/media access. Then have your partner sign in with their own invited account on another device. Try that an unrelated account cannot read the space before sharing the app URL.
+10. Confirm the `couple-private` storage bucket is **private** (the migration creates it that way). Keep public Realtime access disabled; the client uses private channels and membership policies. The migration adds the content tables to the `supabase_realtime` publication.
+11. Start the app, sign into your invited account, edit your profile name, and check chat/media access. Then have your partner sign in with their own invited account on another device. Try that an unrelated account cannot read the space before sharing the app URL.
 
 ### What access means here
 
