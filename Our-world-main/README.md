@@ -22,7 +22,8 @@ Open the localhost address Vite prints. The app deliberately has no demo login a
 3. In **Authentication → URL Configuration**, set **Site URL** to the exact app origin you are using right now. For local development use `http://localhost:5173` (Vite's default); for a deployed app use its HTTPS origin. Under **Redirect URLs**, allow `http://localhost:5173/**` and your deployed HTTPS origin (for example, `https://your-app.example.com/**`). The invite link returns to the Site URL, so a stale value such as `http://localhost:3000` will lead to a connection error. Save these settings before sending an invitation.
 4. In **Authentication → Users**, choose **Add user → Send invitation** and invite only the two email addresses you and your partner will use. Open the newest invitation email on the same device/browser where the app is running, and use the link once before it expires. If Supabase reports `otp_expired` or says the link is invalid, send a fresh invitation and use that newest link; old or already-used links cannot be reused. Accept each invitation and set a password.
 5. Open **SQL Editor** and run [supabase/migrations/0001_private_pair.sql](supabase/migrations/0001_private_pair.sql) once. It creates the space, member, profile, message, reaction, read receipt, and shared record tables; RLS policies; private storage; and a database trigger that refuses a third member.
-6. In **Authentication → Users**, copy the two invited users' UUIDs. In SQL Editor, create your shared space and add those two members. Replace the sample values with your own:
+6. Still in **SQL Editor**, run [supabase/migrations/0002_personal_favourites_and_profile_rls.sql](supabase/migrations/0002_personal_favourites_and_profile_rls.sql). This tightens profile writes to each account's own row and creates account-specific memory favourites. Run migrations in numeric order before using the updated app.
+7. In **Authentication → Users**, copy the two invited users' UUIDs. In SQL Editor, create your shared space and add those two members. Replace the sample values with your own:
 
 ```sql
 insert into public.spaces (name, start_date)
@@ -41,8 +42,8 @@ values
 
 The database rejects a third member for that space. RLS checks membership on every database and storage operation. A signed-in account without a membership row sees no relationship content. Do not share your Supabase dashboard/admin credentials.
 
-7. Confirm the `couple-private` storage bucket is **private** (the migration creates it that way). Keep public Realtime access disabled; the client uses private channels and membership policies. The migration adds the content tables to the `supabase_realtime` publication.
-8. Start the app, sign into your invited account, edit your profile name, and check chat/media access. Then have your partner sign in with their own invited account on another device. Try that an unrelated account cannot read the space before sharing the app URL.
+8. Confirm the `couple-private` storage bucket is **private** (the migration creates it that way). Keep public Realtime access disabled; the client uses private channels and membership policies. The migration adds the content tables to the `supabase_realtime` publication.
+9. Start the app, sign into your invited account, edit your profile name, and check chat/media access. Then have your partner sign in with their own invited account on another device. Try that an unrelated account cannot read the space before sharing the app URL.
 
 ### What access means here
 
