@@ -101,7 +101,7 @@ Vite's SPA fallback should serve `index.html` for app routes. Redeploy after cha
 - Shared songs store their official link and notes; playback happens on the linked music service, not inside the app.
 - Couple games are lightweight shared prompts/answers, not a full multiplayer game engine with synchronized rounds, game-specific scoring, and relationship statistics.
 - Message and partner-activity alerts are permission-gated in Settings and arrive while the app is open (including a backgrounded tab when browser notifications are allowed). The live section tracker only shows a member while their app is connected. Reliable push while the app is fully closed needs a push provider, VAPID keys and a server/Edge Function; this app does not configure that provider.
-- Data export currently downloads the relationship metadata and shared feature records. Add a server-side export/delete flow before promising full account erasure or complete media exports.
+- The JSON data export includes space/profile context, records, messages, daily answers, read receipts, message reactions and flags, record reactions, and the signed-in user's personal favourites. It includes attachment storage paths/metadata but does not download the media bytes. A server-side export/delete flow is still needed before promising full account erasure or a complete media archive.
 - The PWA caches the application shell only. Messaging, sign-in and media need an internet connection.
 - Confirm the relationship start date and the two display names during setup. Back up the Supabase project before storing irreplaceable memories.
 
