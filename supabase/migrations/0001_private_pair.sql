@@ -101,7 +101,10 @@ alter table public.daily_answers enable row level security;
 create policy "members read their space" on public.spaces for select to authenticated using(public.is_space_member(id));
 create policy "pair members update their space" on public.spaces for update to authenticated using(public.is_space_member(id)) with check(public.is_space_member(id));
 create policy "members see each other" on public.space_members for select to authenticated using(public.is_space_member(space_id));
-create policy "members manage profiles" on public.profiles for all to authenticated using(public.is_space_member(space_id)) with check(public.is_space_member(space_id) and user_id=auth.uid());
+create policy "members read profiles" on public.profiles for select to authenticated using(public.is_space_member(space_id));
+create policy "members create own profile" on public.profiles for insert to authenticated with check(public.is_space_member(space_id) and user_id=auth.uid());
+create policy "members edit own profile" on public.profiles for update to authenticated using(user_id=auth.uid() and public.is_space_member(space_id)) with check(user_id=auth.uid() and public.is_space_member(space_id));
+create policy "members delete own profile" on public.profiles for delete to authenticated using(user_id=auth.uid() and public.is_space_member(space_id));
 create policy "members read messages" on public.messages for select to authenticated using(public.is_space_member(space_id));
 create policy "members send own messages" on public.messages for insert to authenticated with check(public.is_space_member(space_id) and sender_id=auth.uid());
 create policy "authors edit messages" on public.messages for update to authenticated using(sender_id=auth.uid() and public.is_space_member(space_id)) with check(sender_id=auth.uid() and public.is_space_member(space_id));
@@ -134,6 +137,44 @@ alter publication supabase_realtime add table public.message_reactions;
 alter publication supabase_realtime add table public.records;
 alter publication supabase_realtime add table public.record_reactions;
 
+alter publication supabase_realtime add table public.profiles;
+alter publication supabase_realtime add table public.daily_answers;
+
+-- Either partner may favourite a memory or tick off a date, without being able to
+-- change anything else in a record the other one wrote.
+create or replace function public.set_record_flag(target uuid, flag text, flag_value boolean)
+returns void language plpgsql security definer set search_path=public
+as $$ begin
+ if flag is null or flag not in ('favorite','done') or flag_value is null then
+   raise exception 'Unsupported flag';
+ end if;
+ update public.records set data=data||jsonb_build_object(flag,flag_value), updated_at=now()
+ where id=target and kind in ('memory','date') and public.is_space_member(space_id)
+   and (created_by=auth.uid() or visible_at<=now());
+ if not found then raise exception 'That item could not be updated'; end if;
+end $$;
+revoke all on function public.set_record_flag(uuid,text,boolean) from public, anon;
+grant execute on function public.set_record_flag(uuid,text,boolean) to authenticated;
+
+-- Shows that a partner's timed letter is waiting, without revealing what it says.
+create or replace function public.locked_letters(target uuid)
+returns table(id uuid, title text, visible_at timestamptz)
+language sql stable security definer set search_path=public
+as $$ select r.id, r.title, r.visible_at from public.records r
+ where r.space_id=target and public.is_space_member(target) and r.kind='letter'
+   and r.created_by<>auth.uid() and r.visible_at>now()
+ order by r.visible_at $$;
+revoke all on function public.locked_letters(uuid) from public, anon;
+grant execute on function public.locked_letters(uuid) to authenticated;
+
+-- Keeps the attachment of a still-locked item hidden from the partner too.
+create or replace function public.is_locked_media(path text)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.records r
+ where r.media_path=path and r.created_by<>auth.uid() and r.visible_at>now()) $$;
+revoke all on function public.is_locked_media(text) from public, anon;
+grant execute on function public.is_locked_media(text) to authenticated;
+
 -- Realtime channels carry private presence and typing events for paired members only.
 create policy "pair members receive private realtime" on realtime.messages for select to authenticated
 using ((realtime.topic() like 'space:%' or realtime.topic() like 'space-presence:%') and public.is_space_member(split_part(realtime.topic(),':',2)::uuid));
@@ -143,7 +184,7 @@ with check ((realtime.topic() like 'space:%' or realtime.topic() like 'space-pre
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('couple-private','couple-private',false,52428800,array['image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif','video/mp4','video/webm','video/quicktime','audio/mpeg','audio/mp4','audio/webm','audio/ogg','audio/wav'])
 on conflict(id) do update set public=false;
-create policy "space members access private media" on storage.objects for select to authenticated using(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid));
+create policy "space members access private media" on storage.objects for select to authenticated using(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid) and not public.is_locked_media(name));
 create policy "space members upload private media" on storage.objects for insert to authenticated with check(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid));
 create policy "space members update private media" on storage.objects for update to authenticated using(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid)) with check(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid));
 create policy "space members delete private media" on storage.objects for delete to authenticated using(bucket_id='couple-private' and public.is_space_member((storage.foldername(name))[1]::uuid));
