@@ -77,9 +77,12 @@ export default function App() {
     reset,
   } = useSpaceData(flash);
   const profileOf = (id) => profiles.find((p) => p.user_id === id);
+  const myMember = members.find((m) => m.user_id === uid);
   const myProfile = {
-    ...(members.find((m) => m.user_id === uid) || {}),
-    ...(profileOf(uid) || {}),
+    ...myMember,
+    ...profileOf(uid),
+    // Until a nickname is saved, use the name the space was set up with.
+    nickname: profileOf(uid)?.nickname || myMember?.display_name,
   };
   const partnerMember = members.find((m) => m.user_id !== uid);
   const partner = partnerMember && {
