@@ -93,7 +93,7 @@ export function AuthGate({ onReady }) {
   );
 }
 
-export function PasswordRecovery({ onComplete }) {
+export function PasswordRecovery({ invited, onComplete }) {
   const [p, setP] = useState(''),
     [confirm, setConfirm] = useState(''),
     [error, setError] = useState(''),
@@ -116,8 +116,8 @@ export function PasswordRecovery({ onComplete }) {
         <div className="auth-logo">
           <LockKeyhole />
         </div>
-        <p className="eyebrow">A FRESH START</p>
-        <h1>Choose a new password.</h1>
+        <p className="eyebrow">{invited ? 'WELCOME' : 'A FRESH START'}</p>
+        <h1>{invited ? 'Set your password.' : 'Choose a new password.'}</h1>
         <label>
           New password
           <input
@@ -142,7 +142,7 @@ export function PasswordRecovery({ onComplete }) {
         </label>
         {error && <p className="form-alert">{error}</p>}
         <button className="primary-btn full" disabled={busy}>
-          {busy ? 'Saving…' : 'Update password'} <ArrowRight size={15} />
+          {busy ? 'Saving…' : 'Save password'} <ArrowRight size={15} />
         </button>
       </form>
     </main>

@@ -5,6 +5,11 @@ export const dateLabel = (date) =>
     new Date(date),
   );
 
+export const dateTimeLabel = (date) =>
+  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(date),
+  );
+
 export function groupBy(arr, key) {
   return arr.reduce((acc, x) => ((acc[x[key]] ||= []).push(x), acc), {});
 }
@@ -94,3 +99,11 @@ export function activityCopy(record, partnerName) {
   };
   return `${partnerName} ${copy[record.kind] || `added ${item} to your shared world ♡`}`;
 }
+
+// Today's date where the person is (toISOString would give the UTC date).
+export function localDate(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export const dayNumber = () => Math.floor(Date.parse(localDate()) / 86400000);

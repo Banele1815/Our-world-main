@@ -15,6 +15,10 @@ npm run dev
 
 Open the localhost address Vite prints. The app deliberately has no demo login and no local fake messages: it stays on the setup screen until the Supabase URL and publishable key are configured. Keep `.env.local` and all Supabase secret/service-role keys out of Git and out of the browser. Only the publishable/anon key belongs in `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
+## Project layout
+
+`src/App.jsx` wires the app together. Screens are in `src/pages`, shared pieces in `src/components`, data loading in `src/hooks` and helpers in `src/lib`. Run `npm run format` to tidy the code with Prettier.
+
 ## Set up the two-person private backend
 
 1. Create a Supabase project and save its Project URL and **publishable** key in `.env.local`.

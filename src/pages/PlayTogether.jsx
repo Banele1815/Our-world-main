@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Activity, CalendarDays, Plus } from 'lucide-react';
-import { supabase } from '../supabase.js';
 import { GAMES, DATE_CATEGORIES, DATES } from '../lib/constants.js';
 import { Header, SectionTitle } from '../components/ui.jsx';
 
@@ -10,7 +9,7 @@ export function PlayTogether({
   createRecord,
   formRecord,
   action,
-  openForm,
+  setRecordFlag,
   uid,
 }) {
   const [category, setCategory] = useState('Any category'),
@@ -143,13 +142,7 @@ export function PlayTogether({
           </span>
           <button
             onClick={() =>
-              action(async () => {
-                const { error } = await supabase
-                  .from('records')
-                  .update({ data: { ...r.data, done: !r.data?.done } })
-                  .eq('id', r.id);
-                if (error) throw error;
-              }, 'Date plan updated ♡')
+              action(() => setRecordFlag(r, 'done', !r.data?.done), 'Date plan updated ♡')
             }
           >
             {r.data?.done ? 'Completed' : 'Mark done'}

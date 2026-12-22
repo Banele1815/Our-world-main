@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Camera, Plus } from 'lucide-react';
-import { supabase } from '../supabase.js';
 import { dateLabel } from '../lib/utils.js';
 import { Header } from '../components/ui.jsx';
 import { Media } from '../components/Media.jsx';
 
-export function Memories({ list, formRecord, signed, action, uploadFile, createRecord }) {
+export function Memories({ list, formRecord, signed, action, setRecordFlag }) {
   const [layout, setLayout] = useState('Grid');
   const form = () =>
     formRecord('memory', 'Save a little moment', [
@@ -47,7 +46,7 @@ export function Memories({ list, formRecord, signed, action, uploadFile, createR
           </p>
         </div>
         {list[0]?.media_path && (
-          <Media path={list[0].media_path} type="image/jpeg" signed={signed} />
+          <Media path={list[0].media_path} type={list[0].data?.media_type} signed={signed} />
         )}
         <button onClick={form}>＋ Save a memory</button>
       </div>
@@ -66,7 +65,13 @@ export function Memories({ list, formRecord, signed, action, uploadFile, createR
       {list.length ? (
         <div className={`memory-grid ${layout === 'Timeline' ? 'timeline-view' : ''}`}>
           {list.map((r) => (
-            <MemoryCard key={r.id} record={r} signed={signed} action={action} refresh={() => {}} />
+            <MemoryCard
+              key={r.id}
+              record={r}
+              signed={signed}
+              action={action}
+              setRecordFlag={setRecordFlag}
+            />
           ))}
         </div>
       ) : (
@@ -83,28 +88,16 @@ export function Memories({ list, formRecord, signed, action, uploadFile, createR
   );
 }
 
-export function MemoryCard({ record, signed, action, refresh }) {
-  const [src, setSrc] = useState(''),
-    [fav, setFav] = useState(Boolean(record.data?.favorite));
-  useEffect(() => {
-    if (record.media_path)
-      signed(record.media_path)
-        .then(setSrc)
-        .catch(() => {});
-  }, [record.media_path]);
-  async function favorite() {
-    const { error } = await supabase
-      .from('records')
-      .update({ data: { ...record.data, favorite: !fav } })
-      .eq('id', record.id);
-    if (error) action(() => Promise.reject(error));
-    else setFav(!fav);
-  }
+export function MemoryCard({ record, signed, action, setRecordFlag }) {
+  const fav = Boolean(record.data?.favorite);
+  const type = record.data?.media_type;
+  const playable = type?.startsWith('video/') || type?.startsWith('audio/');
+  const favorite = () => action(() => setRecordFlag(record, 'favorite', !fav));
   return (
     <article className="memory-tile">
-      <div className="memory-image">
-        {src ? (
-          <img src={src} alt={record.title} />
+      <div className={`memory-image ${playable ? 'playable' : ''}`}>
+        {record.media_path ? (
+          <Media path={record.media_path} type={type} signed={signed} alt={record.title} />
         ) : (
           <div className="photo-placeholder">
             <Camera size={26} />

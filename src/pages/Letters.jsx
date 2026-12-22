@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Gift, LockKeyhole, Plus, X } from 'lucide-react';
-import { dateLabel } from '../lib/utils.js';
+import { dateLabel, dateTimeLabel } from '../lib/utils.js';
 import { Header } from '../components/ui.jsx';
 import { Media } from '../components/Media.jsx';
 
-export function Letters({ list, formRecord, signed, uid }) {
+export function Letters({ list, locked: waiting, formRecord, signed }) {
   const [open, setOpen] = useState(null);
   const make = () =>
     formRecord('letter', 'Write an Open When letter', [
@@ -26,6 +26,15 @@ export function Letters({ list, formRecord, signed, uid }) {
         }
       />
       <div className="letter-grid">
+        {waiting.map((r) => (
+          <button className="letter-card" key={r.id} disabled>
+            <span>
+              <LockKeyhole />
+            </span>
+            <b>Open when {r.title.replace(/^open when\s*/i, '')}</b>
+            <small>Opens {dateTimeLabel(r.visible_at)}</small>
+          </button>
+        ))}
         {list.length
           ? list.map((r) => {
               const locked = r.data?.unlock_at && new Date(r.data.unlock_at) > new Date();
@@ -35,13 +44,14 @@ export function Letters({ list, formRecord, signed, uid }) {
                   <b>Open when {r.title.replace(/^open when\s*/i, '')}</b>
                   <small>
                     {locked
-                      ? `Opens ${dateLabel(r.data.unlock_at)}`
+                      ? `Opens ${dateTimeLabel(r.data.unlock_at)}`
                       : 'A little something, just for you'}
                   </small>
                 </button>
               );
             })
-          : [
+          : !waiting.length &&
+            [
               'you’re feeling low',
               'you miss me',
               'you need a little courage',
@@ -67,7 +77,7 @@ export function Letters({ list, formRecord, signed, uid }) {
           <h2>{open.title}</h2>
           <p>{open.body}</p>
           {open.media_path && (
-            <Media path={open.media_path} type={open.data?.file?.type} signed={signed} />
+            <Media path={open.media_path} type={open.data?.media_type} signed={signed} />
           )}
           <small>With love · {dateLabel(open.created_at)}</small>
         </div>

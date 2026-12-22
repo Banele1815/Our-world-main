@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { supabase } from '../supabase.js';
 import { QUESTIONS } from '../lib/constants.js';
+import { localDate, dayNumber } from '../lib/utils.js';
 
 export function DailyQuestion({ space, profile, partner, flash }) {
   const [ans, setAns] = useState([]),
     [text, setText] = useState('');
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDate();
   useEffect(() => {
     supabase
       .from('daily_answers')
@@ -45,7 +46,7 @@ export function DailyQuestion({ space, profile, partner, flash }) {
   return (
     <div className="question-panel">
       <span className="panel-kicker">TODAY, JUST FOR YOU TWO</span>
-      <h3>{QUESTIONS[Math.floor(Date.now() / 864e5) % QUESTIONS.length]}</h3>
+      <h3>{QUESTIONS[dayNumber() % QUESTIONS.length]}</h3>
       {ans.length < 2 ? (
         <form onSubmit={submit}>
           <textarea

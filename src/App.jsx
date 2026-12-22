@@ -11,9 +11,10 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { configured, supabase } from './supabase.js';
+import { configured, passwordLink, supabase } from './supabase.js';
+import { useSpaceData } from './hooks/useSpaceData.js';
 import { NAV } from './lib/constants.js';
-import { groupBy, partnerAlert, activityCopy } from './lib/utils.js';
+import { partnerAlert, activityCopy } from './lib/utils.js';
 import { IconButton, Brand } from './components/ui.jsx';
 import { Modal } from './components/Modal.jsx';
 import { AuthGate, PasswordRecovery, SetupScreen } from './pages/AuthScreens.jsx';
@@ -32,17 +33,8 @@ import { SettingsPage } from './pages/SettingsPage.jsx';
 export default function App() {
   const [session, setSession] = useState(null),
     [loading, setLoading] = useState(true),
-    [recovery, setRecovery] = useState(false),
-    [profile, setProfile] = useState(null),
-    [space, setSpace] = useState(null),
-    [members, setMembers] = useState([]),
+    [recovery, setRecovery] = useState(Boolean(passwordLink)),
     [view, setView] = useState('home'),
-    [records, setRecords] = useState([]),
-    [messages, setMessages] = useState([]),
-    [reactions, setReactions] = useState({}),
-    [flags, setFlags] = useState({}),
-    [receipts, setReceipts] = useState({}),
-    [answers, setAnswers] = useState([]),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
     [mobileNav, setMobileNav] = useState(false),
@@ -54,8 +46,6 @@ export default function App() {
     [installPrompt, setInstallPrompt] = useState(null),
     [onlineMembers, setOnlineMembers] = useState([]);
   const uid = session?.user?.id;
-  const partner = members.find((m) => m.user_id !== uid);
-  const myProfile = { ...(members.find((m) => m.user_id === uid) || {}), ...(profile || {}) };
   const viewMeta = NAV.find((n) => n[0] === view) || NAV[0];
   const viewRef = React.useRef(view),
     activityChannelRef = React.useRef(null);
@@ -66,83 +56,40 @@ export default function App() {
     setNotice(s);
     setTimeout(() => setNotice(''), 3200);
   }, []);
+  const {
+    members,
+    space,
+    profiles,
+    records,
+    lockedLetters,
+    answers,
+    loadingData,
+    messages,
+    receipts,
+    reactions,
+    flags,
+    total,
+    hasEarlier,
+    loadSpace,
+    reloadChat,
+    reloadRecords,
+    showEarlier,
+    reset,
+  } = useSpaceData(flash);
+  const profileOf = (id) => profiles.find((p) => p.user_id === id);
+  const myProfile = {
+    ...(members.find((m) => m.user_id === uid) || {}),
+    ...(profileOf(uid) || {}),
+  };
+  const partnerMember = members.find((m) => m.user_id !== uid);
+  const partner = partnerMember && {
+    ...partnerMember,
+    display_name: profileOf(partnerMember.user_id)?.nickname || partnerMember.display_name,
+  };
+  const partnerNameRef = React.useRef('Your person');
+  partnerNameRef.current = partner?.display_name || 'Your person';
   const partnerPresence = onlineMembers.find((item) => item.user_id === partner?.user_id);
   const partnerSection = NAV.find((item) => item[0] === partnerPresence?.section)?.[1] || 'away';
-  const loadSpace = useCallback(
-    async (user) => {
-      if (!user) return;
-      setBusy(true);
-      const { data: mine, error: me } = await supabase
-        .from('space_members')
-        .select('*')
-        .eq('user_id', user.id);
-      if (me) {
-        flash(me.message);
-        setBusy(false);
-        return;
-      }
-      if (!mine?.length) {
-        setMembers([]);
-        setSpace(null);
-        setProfile(null);
-        setBusy(false);
-        return;
-      }
-      if (mine.length !== 1) {
-        setMembers(mine);
-        setSpace(null);
-        setBusy(false);
-        return;
-      }
-      const sp = mine[0].space_id;
-      const { data: m, error: pairError } = await supabase
-        .from('space_members')
-        .select('*')
-        .eq('space_id', sp);
-      if (pairError) {
-        flash(pairError.message);
-        setBusy(false);
-        return;
-      }
-      if (m?.length !== 2) {
-        setMembers(m || mine);
-        setSpace(null);
-        setBusy(false);
-        return;
-      }
-      const [s, p, r, msg, a, rc] = await Promise.all([
-        supabase.from('spaces').select('*').eq('id', sp).single(),
-        supabase.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
-        supabase
-          .from('records')
-          .select('*')
-          .eq('space_id', sp)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('messages')
-          .select('*')
-          .eq('space_id', sp)
-          .order('created_at', { ascending: true })
-          .limit(250),
-        supabase
-          .from('daily_answers')
-          .select('*')
-          .eq('space_id', sp)
-          .eq('question_date', new Date().toISOString().slice(0, 10)),
-        supabase.from('message_receipts').select('*'),
-      ]);
-      if (s.error) flash(s.error.message);
-      setMembers(m);
-      setSpace(s.data);
-      setProfile(p.data);
-      setRecords(r.data || []);
-      setMessages(msg.data || []);
-      setAnswers(a.data || []);
-      setReceipts(Object.fromEntries((rc.data || []).map((x) => [x.message_id, x])));
-      setBusy(false);
-    },
-    [flash],
-  );
   useEffect(() => {
     if (!configured) {
       setLoading(false);
@@ -159,100 +106,73 @@ export default function App() {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       setSession(s);
       if (s) setTimeout(() => loadSpace(s.user), 0);
-      else {
-        setSpace(null);
-        setMembers([]);
-        setRecords([]);
-        setMessages([]);
-      }
+      else reset();
     });
     return () => subscription.unsubscribe();
-  }, [loadSpace]);
+  }, [loadSpace, reset]);
+  const spaceId = space?.id;
   useEffect(() => {
-    if (!space || !uid) return;
-    const partnerName = partner?.display_name || 'Your person';
-    const ch = supabase
-      .channel(`space:${space.id}`, { config: { private: true } })
-      .on('presence', { event: 'sync' }, () =>
-        setOnlineMembers(Object.values(ch.presenceState()).flat()),
-      )
-      .on(
+    if (!spaceId || !uid) return;
+    const ch = supabase.channel(`space:${spaceId}`, { config: { private: true } });
+    const listen = (table, event, handler, filtered = true) =>
+      ch.on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages', filter: `space_id=eq.${space.id}` },
-        (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new?.sender_id !== uid)
-            partnerAlert(
-              'message-notifications',
-              `A note from ${partnerName} ♡`,
-              'Your person sent you a message. Tap to read it.',
-              `message-${payload.new.id}`,
-              !document.hidden && viewRef.current === 'chat',
-              setNotice,
-            );
-          return supabase
-            .from('messages')
-            .select('*')
-            .eq('space_id', space.id)
-            .order('created_at', { ascending: true })
-            .limit(250)
-            .then(({ data }) => setMessages(data || []));
-        },
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_receipts' }, () =>
-        supabase
-          .from('message_receipts')
-          .select('*')
-          .then(({ data }) =>
-            setReceipts(Object.fromEntries((data || []).map((x) => [x.message_id, x]))),
-          ),
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'records', filter: `space_id=eq.${space.id}` },
-        async (payload) => {
-          const { data } = await supabase
-            .from('records')
-            .select('*')
-            .eq('space_id', space.id)
-            .order('created_at', { ascending: false });
-          setRecords(data || []);
-          const n = payload.new;
-          if (payload.eventType === 'INSERT' && n?.created_by !== uid)
-            partnerAlert(
-              'activity-notifications',
-              `A little update from ${partnerName} ♡`,
-              activityCopy(n, partnerName),
-              `activity-${n.id}`,
-              false,
-              setNotice,
-            );
-        },
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () =>
-        reloadReactions(),
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          activityChannelRef.current = ch;
-          ch.track({
-            user_id: uid,
-            section: viewRef.current,
-            display_name: myProfile?.nickname || myProfile?.display_name || 'Your person',
-          });
-        }
-      });
-    async function reloadReactions() {
-      const ids = messages.map((m) => m.id);
-      if (!ids.length) return;
-      const { data } = await supabase.from('message_reactions').select('*').in('message_id', ids);
-      setReactions(groupBy(data || [], 'message_id'));
-    }
+        { event, schema: 'public', table, ...(filtered && { filter: `space_id=eq.${spaceId}` }) },
+        handler,
+      );
+    ch.on('presence', { event: 'sync' }, () =>
+      setOnlineMembers(Object.values(ch.presenceState()).flat()),
+    );
+    listen('messages', 'INSERT', (payload) => {
+      if (payload.new.sender_id !== uid)
+        partnerAlert(
+          'message-notifications',
+          `A note from ${partnerNameRef.current} ♡`,
+          'Your person sent you a message. Tap to read it.',
+          `message-${payload.new.id}`,
+          !document.hidden && viewRef.current === 'chat',
+          setNotice,
+        );
+      reloadChat();
+    });
+    listen('messages', 'UPDATE', reloadChat);
+    listen('records', 'INSERT', (payload) => {
+      if (payload.new.created_by !== uid)
+        partnerAlert(
+          'activity-notifications',
+          `A little update from ${partnerNameRef.current} ♡`,
+          activityCopy(payload.new, partnerNameRef.current),
+          `activity-${payload.new.id}`,
+          false,
+          setNotice,
+        );
+      reloadRecords();
+    });
+    listen('records', 'UPDATE', reloadRecords);
+    // Deletes carry only the row's id, so a space_id filter would hide them.
+    listen('messages', 'DELETE', reloadChat, false);
+    listen('records', 'DELETE', reloadRecords, false);
+    listen('message_receipts', '*', reloadChat, false);
+    listen('message_reactions', '*', reloadChat, false);
+    const reloadAll = () => loadSpace({ id: uid });
+    listen('profiles', '*', reloadAll);
+    listen('daily_answers', '*', reloadAll);
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        activityChannelRef.current = ch;
+        ch.track({
+          user_id: uid,
+          section: viewRef.current,
+          display_name: myProfile?.nickname || myProfile?.display_name || 'Your person',
+        });
+      }
+    });
     return () => {
       activityChannelRef.current = null;
       setOnlineMembers([]);
       supabase.removeChannel(ch);
     };
-  }, [space, uid, partner?.display_name]);
+  }, [spaceId, uid, loadSpace, reloadChat, reloadRecords]);
   useEffect(() => {
     activityChannelRef.current?.track({
       user_id: uid,
@@ -260,22 +180,6 @@ export default function App() {
       display_name: myProfile?.nickname || myProfile?.display_name || 'Your person',
     });
   }, [uid, view, myProfile?.nickname, myProfile?.display_name]);
-  useEffect(() => {
-    if (!messages.length) return;
-    supabase
-      .from('message_reactions')
-      .select('*')
-      .in(
-        'message_id',
-        messages.map((m) => m.id),
-      )
-      .then(({ data }) => setReactions(groupBy(data || [], 'message_id')));
-    supabase
-      .from('message_flags')
-      .select('*')
-      .eq('user_id', uid)
-      .then(({ data }) => setFlags(Object.fromEntries((data || []).map((x) => [x.message_id, x]))));
-  }, [messages, uid]);
   useEffect(() => {
     const h = (e) => setInstallPrompt(e);
     window.addEventListener('beforeinstallprompt', h);
@@ -287,7 +191,9 @@ export default function App() {
   }
   async function createRecord(kind, title, body = '', data = {}, media_path = null) {
     if (!space) throw new Error('Your private space is not connected yet.');
-    const visible_at = data.unlock_at || data.visible_at || new Date().toISOString();
+    // The date picker gives local time without a zone, so convert it before saving.
+    if (data.unlock_at) data = { ...data, unlock_at: new Date(data.unlock_at).toISOString() };
+    const visible_at = data.unlock_at || new Date().toISOString();
     const { error } = await supabase.from('records').insert({
       space_id: space.id,
       kind,
@@ -306,6 +212,7 @@ export default function App() {
       user_id: uid,
       space_id: space.id,
       ...values,
+      birthday: values.birthday || null,
       updated_at: new Date().toISOString(),
     });
     if (error) throw error;
@@ -323,7 +230,16 @@ export default function App() {
     if (error) {
       setChatText(body);
       flash(error.message);
-    }
+    } else await reloadChat();
+  }
+  async function setRecordFlag(record, flag, value) {
+    const { error } = await supabase.rpc('set_record_flag', {
+      target: record.id,
+      flag,
+      flag_value: value,
+    });
+    if (error) throw error;
+    await reloadRecords();
   }
   async function uploadFile(file) {
     if (!file || !space) return null;
@@ -378,7 +294,10 @@ export default function App() {
         }
       />
     );
-  if (recovery) return <PasswordRecovery onComplete={() => setRecovery(false)} />;
+  if (recovery)
+    return (
+      <PasswordRecovery invited={passwordLink === 'invite'} onComplete={() => setRecovery(false)} />
+    );
   if (!members.length || !space)
     return (
       <div className="splash-shell">
@@ -504,7 +423,7 @@ export default function App() {
           </div>
         </header>
         <section className="page-content">
-          {busy && <div className="busy-line" />}
+          {(busy || loadingData) && <div className="busy-line" />}
           {renderView()}
         </section>
       </main>
@@ -564,7 +483,7 @@ export default function App() {
           kind,
           vals.title || title,
           vals.body || '',
-          { ...vals, file: undefined },
+          { ...vals, file: undefined, media_type: vals.file?.type },
           file,
         );
         if (kind === 'bucket') await refresh();
@@ -581,6 +500,7 @@ export default function App() {
             partner={partner}
             records={records}
             messages={messages}
+            messageCount={total}
             startChat={() => setView('chat')}
             go={setView}
             answerCount={answers.length}
@@ -612,7 +532,9 @@ export default function App() {
             flash={flash}
             query={query}
             setQuery={setQuery}
-            refresh={refresh}
+            reload={reloadChat}
+            hasEarlier={hasEarlier}
+            showEarlier={showEarlier}
           />
         );
       case 'us':
@@ -639,8 +561,7 @@ export default function App() {
             formRecord={formRecord}
             signed={signed}
             action={action}
-            uploadFile={uploadFile}
-            createRecord={createRecord}
+            setRecordFlag={setRecordFlag}
           />
         );
       case 'songs':
@@ -657,7 +578,12 @@ export default function App() {
         );
       case 'letters':
         return (
-          <Letters list={dataBy('letter')} formRecord={formRecord} signed={signed} uid={uid} />
+          <Letters
+            list={dataBy('letter')}
+            locked={lockedLetters}
+            formRecord={formRecord}
+            signed={signed}
+          />
         );
       case 'journal':
         return (
@@ -671,7 +597,7 @@ export default function App() {
             createRecord={createRecord}
             formRecord={formRecord}
             action={action}
-            openForm={openForm}
+            setRecordFlag={setRecordFlag}
             uid={uid}
           />
         );
@@ -712,6 +638,7 @@ export default function App() {
             partner={partner}
             records={records}
             messages={messages}
+            messageCount={total}
             startChat={() => setView('chat')}
             go={setView}
             answerCount={answers.length}

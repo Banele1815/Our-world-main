@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, LogOut, Shield } from 'lucide-react';
 import { supabase } from '../supabase.js';
+import { fetchRows } from '../lib/fetch.js';
 import { dateLabel } from '../lib/utils.js';
 import { Header } from '../components/ui.jsx';
 
@@ -233,11 +234,19 @@ export function SettingsPage({
           <button
             className="outline-btn"
             onClick={async () => {
-              const [{ data: records }, { data: messages }, { data: answers }] = await Promise.all([
-                supabase.from('records').select('*').eq('space_id', space.id),
-                supabase.from('messages').select('*').eq('space_id', space.id),
-                supabase.from('daily_answers').select('*').eq('space_id', space.id),
-              ]);
+              let records, messages, answers;
+              try {
+                [records, messages, answers] = await Promise.all(
+                  ['records', 'messages', 'daily_answers'].map((table) =>
+                    fetchRows(() =>
+                      supabase.from(table).select('*').eq('space_id', space.id).order('id'),
+                    ),
+                  ),
+                );
+              } catch (e) {
+                action(() => Promise.reject(e));
+                return;
+              }
               const blob = new Blob(
                 [
                   JSON.stringify(

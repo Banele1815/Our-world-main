@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../supabase.js';
 import { MOODS, QUESTIONS } from '../lib/constants.js';
-import { dateLabel, liveCounter, useClock } from '../lib/utils.js';
+import { dateLabel, liveCounter, useClock, localDate, dayNumber } from '../lib/utils.js';
 import { Header, SectionTitle, EmptyState, Stat } from '../components/ui.jsx';
 import { AnswerReveal } from '../components/DailyQuestion.jsx';
 
@@ -21,6 +21,7 @@ export function Home({
   partner,
   records,
   messages,
+  messageCount,
   startChat,
   go,
   answerCount,
@@ -34,10 +35,10 @@ export function Home({
   const counter = liveCounter(space.start_date, useClock()),
     days = counter.days;
   const latest = records.find((r) => r.kind === 'memory');
-  const q = QUESTIONS[Math.floor(Date.now() / 86400000) % QUESTIONS.length];
+  const q = QUESTIONS[dayNumber() % QUESTIONS.length];
   const [answer, setAnswer] = useState(''),
     [mood, setMood] = useState('');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   async function submitAnswer(e) {
     e.preventDefault();
     const { error } = await supabase
@@ -110,7 +111,7 @@ export function Home({
           value={records.filter((r) => r.kind === 'bucket' && r.data?.done).length}
           icon={<Check />}
         />
-        <Stat label="MESSAGES" value={messages.length} icon={<MessageCircle />} />
+        <Stat label="MESSAGES" value={messageCount} icon={<MessageCircle />} />
       </div>
       <div className="home-columns">
         <section>

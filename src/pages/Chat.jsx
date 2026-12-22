@@ -35,7 +35,9 @@ export function Chat({
   flash,
   query,
   setQuery,
-  refresh,
+  reload,
+  hasEarlier,
+  showEarlier,
 }) {
   const ref = React.useRef(null),
     file = React.useRef(null),
@@ -48,7 +50,7 @@ export function Chat({
     channelRef = React.useRef(null);
   useEffect(() => {
     ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' });
-  }, [messages.length]);
+  }, [messages.at(-1)?.id]);
   useEffect(() => {
     const channel = supabase
       .channel(`space-presence:${space.id}`, { config: { private: true, presence: { key: uid } } })
@@ -84,7 +86,9 @@ export function Chat({
           })),
           { onConflict: 'message_id,user_id' },
         )
-        .then(() => refresh());
+        .then(({ error }) => {
+          if (!error) reload();
+        });
   }, [messages, uid]);
   async function upload(e) {
     const f = e.target.files?.[0];
@@ -99,6 +103,7 @@ export function Chat({
         media_type: f.type,
       });
       if (error) throw error;
+      await reload();
       flash('Private media shared ♡');
     } catch (err) {
       flash(err.message);
@@ -120,9 +125,10 @@ export function Chat({
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         try {
-          const file = new File(chunks, `voice-note-${Date.now()}.webm`, {
-            type: rec.mimeType || 'audio/webm',
-          });
+          // Drop ";codecs=…" so the type matches the storage bucket's allowed list.
+          const type = (rec.mimeType || 'audio/webm').split(';')[0];
+          const extension = type === 'audio/mp4' ? 'm4a' : type.split('/')[1];
+          const file = new File(chunks, `voice-note-${Date.now()}.${extension}`, { type });
           const path = await uploadFile(file);
           const { error } = await supabase.from('messages').insert({
             space_id: space.id,
@@ -132,6 +138,7 @@ export function Chat({
             media_type: file.type,
           });
           if (error) throw error;
+          await reload();
           flash('Voice note shared ♡');
         } catch (err) {
           flash(err.message);
@@ -150,6 +157,7 @@ export function Chat({
       : supabase.from('message_reactions').insert({ message_id: m.id, user_id: uid, emoji });
     const { error } = await query;
     if (error) flash(error.message);
+    else reload();
   }
   async function edit(m) {
     const next = window.prompt('Edit your message', m.body);
@@ -159,11 +167,13 @@ export function Chat({
       .update({ body: next, edited_at: new Date().toISOString() })
       .eq('id', m.id);
     if (error) flash(error.message);
+    else reload();
   }
   async function remove(m) {
     if (!window.confirm('Delete this message for both of you?')) return;
     const { error } = await supabase.from('messages').delete().eq('id', m.id);
     if (error) flash(error.message);
+    else reload();
   }
   async function flag(m, key) {
     const old = flags[m.id];
@@ -175,7 +185,7 @@ export function Chat({
     };
     const { error } = await supabase.from('message_flags').upsert(val);
     if (error) flash(error.message);
-    else refresh();
+    else reload();
   }
   function typingEvent(text) {
     channelRef.current?.send({
@@ -261,6 +271,11 @@ export function Chat({
           </div>
           <div className="message-stream" ref={ref}>
             <div className="date-separator">YOUR PRIVATE CONVERSATION</div>
+            {hasEarlier && (
+              <button type="button" className="text-link earlier-link" onClick={showEarlier}>
+                SHOW EARLIER MESSAGES
+              </button>
+            )}
             {filtered.map((m, i) => {
               const own = m.sender_id === uid,
                 rs = reactions[m.id] || [],
